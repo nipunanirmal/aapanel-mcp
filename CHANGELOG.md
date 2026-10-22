@@ -5,7 +5,9 @@ Tags follow semantic versioning (`vMAJOR.MINOR.PATCH`).
 
 ## Unreleased
 
-_No unreleased changes yet._
+### Added
+
+- **Agent skill package** (`skills/aapanel/SKILL.md`) — SKILL.md skill teaching agents when and how to drive the MCP server (setup, tool conventions, safety guard, operational runbooks for deployment/diagnostics/hardening), with 512px logo (`logo.png`) and multi-size icon (`aapanel-mcp.ico`). Listed free on the [Agensi skill marketplace](https://www.agensi.io/skills/aapanel). README gained an "Agent Skill" section with the marketplace cross-link; docs corrected 19 → 20 modules (terminal module was missing from counts and structure tree)
 
 ---
 

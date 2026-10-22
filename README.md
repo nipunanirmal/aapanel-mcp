@@ -1,6 +1,6 @@
 # aaPanel MCP Server
 
-Full-featured MCP (Model Context Protocol) server for aaPanel management. Provides **282 tools** across 19 modules covering all major aaPanel functionality: system, sites, databases, FTP, files, firewall, crontab, SSL, config, plugins, Docker, projects, logs, SSH, backups, monitoring, deployment, **system optimization** (RAM cleanup, CPU tuning, storage management, WAF, PHP/Nginx/Apache optimization), and **security** (network scan, website statistics, tamper proof, system hardening, virus scan, CVE scanning, anti-theft).
+Full-featured MCP (Model Context Protocol) server for aaPanel management. Provides **282 tools** across 20 modules covering all major aaPanel functionality: system, sites, databases, FTP, files, firewall, crontab, SSL, config, plugins, Docker, projects, logs, SSH, backups, monitoring, deployment, **system optimization** (RAM cleanup, CPU tuning, storage management, WAF, PHP/Nginx/Apache optimization), and **security** (network scan, website statistics, tamper proof, system hardening, virus scan, CVE scanning, anti-theft).
 
 ## aaPanel Version Compatibility
 
@@ -41,6 +41,51 @@ Some tools depend on optional aaPanel plugins or modules that may not be install
 - **Token-based authentication** — uses aaPanel's native API token mechanism
 - **Retry with backoff** — 2 retries with 1s/2s delays for transient errors
 - **stdio transport** — integrates with Windsurf, Cursor, Claude Desktop, and other MCP clients
+
+## Showcase — Real-World Workflows
+
+What an AI agent can drive end-to-end with these tools. Every step below is a tool call — no manual SSH, no panel clicking. (Examples from a live session on a production aaPanel 8.0.7 VPS.)
+
+### Emergency CVE response — "we immediately need to fix this"
+
+A hosting provider emails about actively-exploited PHP RCE vulnerabilities (CVSS 9.2). The agent:
+
+1. Inventories **every PHP runtime** on the box — panel PHP, distro packages, LiteSpeed, and each Docker container (`system_get_system_version`, `terminal_execute_command`)
+2. Maps them against the advisory: which are vulnerable, which are EOL with no fix available
+3. Backs up `php.ini` / FPM configs / vhosts, then runs the panel's PHP update with the version pin patched to the fixed release (source fetched from php.net with a mirror fallback)
+4. Restarts FPM and **verifies the version actually being served** — a live request through nginx → FPM, not just `php -v`
+5. Patches the Docker fleet too: rebuilds images on updated bases, pulls patched app images, verifies each container's runtime version
+6. Sweeps for indicators of compromise: webshell patterns in webroots, unexpected cron entries, SSH keys, odd listeners
+
+**Outcome:** every PHP runtime patched and verified in one session — CLI, FPM, and containers — with a snapshot taken first and full rollback artifacts staged.
+
+### Routine system health checks — "find remaining issues"
+
+- Disk, memory, swap, load snapshot (`system_get_all_info`) plus failed systemd units, exited containers, pending updates, old kernels
+- **Swap diagnosis with per-process accounting**: identify exactly which processes hold swapped pages, restart the safe ones, then run a swap cycle only when the math says it can't OOM
+- **Site routing checks**: list sites (`site_list`), verify each domain's proxy chain answers (nginx → FPM / container) with HTTP 200
+- Backup inventory: what exists, what's stale, whether rollback artifacts are in place before risky operations
+- Delivers a prioritized report — then applies only the items you approve
+
+### Space reclamation — "what can be deleted?"
+
+- Journals (vacuum + permanent cap), bloated site logs (truncate **and** root-cause the regrowth), Docker build cache and unused images, apt cache, rc-state kernel leftovers
+- Typical result: ~10 GB reclaimed on a 145 GB VPS without touching live data — and the cause of regrowth fixed, not just the symptom
+
+### Security hardening with judgment — "fix these panel findings"
+
+- Reviews each finding before acting: skips stale/no-op items (already-secure settings), flags vendor upsells, refuses blunt one-click fixes that would break things (e.g. stripping SUID from `sudo`)
+- Applies targeted fixes — sudo policy, SSH idle timeout, telnet removal, unused FTP service, core dumps, password aging — with a backup of every file touched and config validation (`sshd -t`, `visudo -c`) before reload
+- Confirms zero impact on panel and MCP access afterwards
+
+### Docker fleet operations
+
+- Inventory containers/images/volumes and spot problems humans miss — e.g. an EOL PHP 8.1 runtime hidden inside an app image
+- Rebuild with patched bases, upgrade app images, and fully decommission removed apps: container + image + data + proxy site record, with the port closed and nginx config validated
+
+### Multi-server by default
+
+Every workflow above accepts a `server` parameter — run the same health check or CVE sweep across **all** panels in `servers.yaml` in one conversation.
 
 ## Quick Start
 
@@ -169,6 +214,14 @@ The MCP server never installs this plugin on your computer or on an aaPanel serv
 
 Release asset: `mcp_terminal.zip`
 
+## Agent Skill
+
+![aaPanel MCP skill logo](skills/aapanel/logo.png)
+
+Prefer your agent to know *when and how* to use these tools? A packaged skill (SKILL.md) lives at [`skills/aapanel/SKILL.md`](skills/aapanel/SKILL.md) — drop it into your agent's skills directory (e.g. `~/.claude/skills/`, `.cursor/rules/`, `.windsurf/skills/`). It covers setup, multi-server usage, the safety guard, and operational runbooks (deploy a site, diagnose a slow server, harden a panel).
+
+**Also listed free on the Agensi skill marketplace:** [agensi.io/skills/aapanel](https://www.agensi.io/skills/aapanel) — one-click install into Claude Code, Cursor, Codex CLI, and 20+ other agents via the Agensi MCP connection.
+
 ## Tool Categories
 
 | Category | Tools | Description |
@@ -187,6 +240,7 @@ Release asset: `mcp_terminal.zip`
 | Projects | 8 | Java/Node/Go/Python/.NET/Proxy/HTML projects |
 | Logs | 8 | Panel, security, error, Nginx, Apache, Redis logs |
 | SSH | 4 | SSH config, logs, security audit |
+| Terminal | 4 | Command execution via aaPanel Terminal Bridge |
 | Backup/Tasks | 6 | Backup management, background tasks |
 | Monitoring | 5 | Real-time and historical monitoring |
 | Deployment | 3 | One-click deployment packages |
@@ -299,6 +353,7 @@ aapanel-mcp/
         ├── projects.py         # Project tools (8)
         ├── logs.py             # Log tools (8)
         ├── ssh.py              # SSH tools (4)
+        ├── terminal.py         # Terminal bridge tools (4)
         ├── backup.py           # Backup/task tools (6)
         ├── monitoring.py       # Monitoring tools (5)
         ├── deployment.py       # Deployment tools (3)
