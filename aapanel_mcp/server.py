@@ -11,6 +11,7 @@ from .tools.sites import register_site_tools
 from .tools.databases import register_database_tools
 from .tools.ftp import register_ftp_tools
 from .tools.files import register_file_tools
+from .tools.transfer import register_transfer_tools
 from .tools.firewall import register_firewall_tools
 from .tools.crontab import register_crontab_tools
 from .tools.ssl import register_ssl_tools
@@ -47,6 +48,7 @@ def create_server() -> FastMCP:
     register_database_tools(mcp)
     register_ftp_tools(mcp)
     register_file_tools(mcp)
+    register_transfer_tools(mcp)
     register_firewall_tools(mcp)
     register_crontab_tools(mcp)
     register_ssl_tools(mcp)

@@ -262,25 +262,39 @@ def register_file_tools(mcp: FastMCP) -> None:
         path: str = "",
         filename: str = "",
         content: str = "",
+        confirmed: bool = False,
     ) -> str:
-        """Upload a file (base64 encoded content) to the server.
+        """Upload a small file given as base64 content (for snippets only).
+
+        For anything larger than a few KB, use file_upload_local instead — it
+        reads the file from the MCP host's disk and costs no tokens.
 
         Args:
             server: Server name (optional)
             path: Destination directory path
             filename: Name of the file to create
             content: Base64-encoded file content
+            confirmed: Must be True to overwrite an existing non-empty file
         """
+        import hashlib
+        import io
+        from .transfer import TransferError, _render, do_upload
+
         client = client_manager.get_client(server or None)
         try:
-            file_bytes = base64.b64decode(content)
+            file_bytes = base64.b64decode(content, validate=True)
         except Exception as e:
             return f"Error: Invalid base64 content: {e}"
-        params = {"path": path, "filename": filename}
-        data = client.request_upload(
-            "/files?action=UploadFile",
-            params=params,
-            filename=filename,
-            file_content=file_bytes,
-        )
-        return format_response(data)
+        try:
+            return _render(do_upload(
+                client,
+                client_manager.transfer,
+                io.BytesIO(file_bytes),
+                len(file_bytes),
+                hashlib.md5(file_bytes).hexdigest(),
+                path,
+                filename,
+                confirmed,
+            ))
+        except TransferError as e:
+            return f"Error: {e}"

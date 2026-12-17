@@ -1,11 +1,11 @@
 ---
 name: aapanel
-description: Operate aaPanel / BT Panel hosting servers through the free, open-source aapanel-mcp MCP server — 282 tools for websites, databases, SSL, FTP, files, firewall, cron jobs, Docker, projects, logs, monitoring, server optimization, and security (hardening, WAF, virus scan, CVE scan), with a built-in safety guard on destructive actions. What you need: an aaPanel server with the API interface enabled (Settings → API Interface → copy token) and the aapanel-mcp MCP server installed (pip install aapanel-mcp or uvx aapanel-mcp). A servers.yaml config template is included in this skill. Use when the user mentions aaPanel, their hosting panel, or VPS/server administration — deploying a site, issuing SSL, managing databases or cron, a slow or full server, or hardening/securing a panel.
+description: Operate aaPanel / BT Panel hosting servers through the free, open-source aapanel-mcp MCP server — 284 tools for websites, databases, SSL, FTP, files (including large local-disk uploads and downloads), firewall, cron jobs, Docker, projects, logs, monitoring, server optimization, and security (hardening, WAF, virus scan, CVE scan), with a built-in safety guard on destructive actions. What you need: an aaPanel server with the API interface enabled (Settings → API Interface → copy token) and the aapanel-mcp MCP server installed (pip install aapanel-mcp or uvx aapanel-mcp). A servers.yaml config template is included in this skill. Use when the user mentions aaPanel, their hosting panel, or VPS/server administration — deploying a site, issuing SSL, managing databases or cron, a slow or full server, or hardening/securing a panel.
 ---
 
 # aaPanel Server Management
 
-Drive aaPanel hosting panels through the **aapanel-mcp** MCP server: 282 tools across 20 modules (system, sites, databases, FTP, files, firewall, crontab, SSL, panel config, plugins, Docker, projects, logs, SSH, terminal, backups, monitoring, deployment, optimization, security).
+Drive aaPanel hosting panels through the **aapanel-mcp** MCP server: 284 tools across 21 modules (system, sites, databases, FTP, files, transfer, firewall, crontab, SSL, panel config, plugins, Docker, projects, logs, SSH, terminal, backups, monitoring, deployment, optimization, security).
 
 ## Setup (one-time)
 
@@ -73,8 +73,9 @@ Never set `confirmed=true` on your own initiative. Show the user exactly what wi
 ### Deploy a website
 1. `site_create` — `webname` (comma-separated domains), `path` (aaPanel convention: `/www/wwwroot/<domain>`), `type_id` (0=PHP, 1=proxy, 2=static), `version` (PHP version, e.g. `83` for 8.3)
 2. Needs a database → `database_create`, then `database_set_access` (keep `127.0.0.1` for sites on the same host)
-3. SSL → `ssl_apply_letsencrypt` (domain must already resolve to the server), then `site_force_https`
-4. Verify → `site_get_ssl`, `site_get_traffic_stats`
+3. Upload the site files → `file_upload_local` (the absolute local path on the MCP host, plus `remote_dir`), then `file_unzip` for archives. Don't use `file_upload` for anything beyond small snippets, because it carries base64 content in the tool call. Overwriting an existing file needs `confirmed=true`. To pull files down, use `file_download_to_local`
+4. SSL → `ssl_apply_letsencrypt` (domain must already resolve to the server), then `site_force_https`
+5. Verify → `site_get_ssl`, `site_get_traffic_stats`
 
 ### SSL management
 - Inventory: `ssl_get_list`, per-site: `site_get_ssl`

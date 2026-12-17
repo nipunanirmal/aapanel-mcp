@@ -1,6 +1,6 @@
 # aaPanel MCP Server
 
-Full-featured MCP (Model Context Protocol) server for aaPanel management. Provides **282 tools** across 20 modules covering all major aaPanel functionality: system, sites, databases, FTP, files, firewall, crontab, SSL, config, plugins, Docker, projects, logs, SSH, backups, monitoring, deployment, **system optimization** (RAM cleanup, CPU tuning, storage management, WAF, PHP/Nginx/Apache optimization), and **security** (network scan, website statistics, tamper proof, system hardening, virus scan, CVE scanning, anti-theft).
+Full-featured MCP (Model Context Protocol) server for aaPanel management. Provides **284 tools** across 21 modules covering all major aaPanel functionality: system, sites, databases, FTP, files, **large file transfer from your local disk**, firewall, crontab, SSL, config, plugins, Docker, projects, logs, SSH, backups, monitoring, deployment, **system optimization** (RAM cleanup, CPU tuning, storage management, WAF, PHP/Nginx/Apache optimization), and **security** (network scan, website statistics, tamper proof, system hardening, virus scan, CVE scanning, anti-theft).
 
 ## aaPanel Version Compatibility
 
@@ -10,7 +10,7 @@ Full-featured MCP (Model Context Protocol) server for aaPanel management. Provid
 
 | aaPanel Version | Status | Notes |
 |----------------|--------|-------|
-| 8.0.7 | ✅ Tested | All endpoints verified October 2026 |
+| 8.0.7 | ✅ Tested | All endpoints verified October 2026; file transfer verified December 2026 |
 | 8.0.4 | ✅ Tested | All endpoints verified July 2026 |
 | 8.x | ⚠️ Likely works | Version-drift endpoints auto-fall back to legacy routes |
 | 7.x | ❓ Untested | May require endpoint updates |
@@ -32,7 +32,8 @@ Some tools depend on optional aaPanel plugins or modules that may not be install
 
 ## Features
 
-- **282 MCP tools** across 19 modules
+- **284 MCP tools** across 21 modules
+- **Large file transfer**: `file_upload_local` / `file_download_to_local` move files between the machine running the MCP server and the panel. Transfers are chunked, resumable and md5-verified, and the content never passes through the model, so deploying a 100 MB archive costs no tokens
 - **Multi-server support** — manage multiple aaPanel instances from one MCP server
 - **Full API coverage** — websites, databases, FTP, files, firewall, cron, SSL, Docker, projects, and more
 - **System optimization** — RAM cleanup, CPU tuning, storage management, WAF, security baseline scanning, PHP/Nginx/Apache config optimization
@@ -231,6 +232,7 @@ Prefer your agent to know *when and how* to use these tools? A packaged skill (S
 | Databases | 12 | MySQL/PostgreSQL databases, backups, logs |
 | FTP | 5 | FTP user management |
 | Files | 15 | File operations (read, write, mkdir, compress, etc.) |
+| Transfer | 2 | Local-disk ⇄ server file transfer (chunked, resumable, md5-verified) |
 | Firewall | 8 | Port and IP rules, panel port |
 | Crontab | 7 | Cron job management |
 | SSL | 8 | Certificate management, Let's Encrypt |
@@ -246,6 +248,36 @@ Prefer your agent to know *when and how* to use these tools? A packaged skill (S
 | Deployment | 3 | One-click deployment packages |
 | Optimization | 67 | RAM cleanup, CPU tuning, storage mgmt, WAF, security baseline, PHP/Nginx/Apache config, process mgmt, abnormal detection, software install |
 | Security | 59 | Network scan, website stats, tamper proof, system hardening (SSH/2FA/IP whitelist), virus/malware scan, CVE scan, anti-theft, traffic limiting, alerts, operation logs |
+
+## Large File Transfers (local disk ⇄ server)
+
+`file_upload` carries the file inside the tool call as base64, so it costs
+tokens and only suits small snippets. The MCP server runs on your own machine
+and can read your disk, so two tools move files without passing the content
+through the model:
+
+| Tool | Direction | Notes |
+|------|-----------|-------|
+| `file_upload_local(local_path, remote_dir, filename?, confirmed?)` | MCP host → server | Streams the file in resumable chunks via aaPanel's own `/files?action=upload`, then verifies size + md5 on the panel |
+| `file_download_to_local(remote_path, local_path, confirmed?)` | server → MCP host | Streams any file type via `/download`, writes to `<target>.part`, verifies md5, then renames into place |
+
+`file_download` (panel fetches from a URL) is still the best choice when the
+file is already hosted somewhere the panel can reach.
+
+Typical deployment in two calls:
+
+```
+file_upload_local(local_path="C:\\Temp\\site.tar.gz", remote_dir="/www/wwwroot/example.com")
+file_unzip(sfile="/www/wwwroot/example.com/site.tar.gz", dpath="/www/wwwroot/example.com", type="tar.gz")
+```
+
+Safety: overwriting an existing non-empty file (remote for uploads, local for
+downloads) needs `confirmed=true`. Local paths must be absolute and can be
+restricted with `upload.allowed_local_roots`.
+
+Chunks are sent as urlencoded `b64_data` rather than multipart, because aaPanel
+v8.0.7 rejects multipart bodies at API-token auth (it returns 404). A chunk that
+fails is retried up to 3 times from the offset the panel reports.
 
 ## Safety Rules
 
@@ -307,6 +339,14 @@ system_get_status(server="staging-01")
 | `verify_ssl` | No | `false` | Verify SSL certificates |
 | `timeout` | No | `30` | Request timeout in seconds |
 
+Optional top-level `upload:` section (applies to `file_upload_local`, `file_download_to_local`, `file_upload`):
+
+| Field | Default | Description |
+|-------|---------|-------------|
+| `max_size_mb` | `200` | Largest file either direction |
+| `chunk_mb` | `2` | Upload chunk size |
+| `allowed_local_roots` | `[]` | Local directories the tools may read/write; empty = any path |
+
 ## Authentication
 
 The MCP server uses aaPanel's native API token mechanism:
@@ -344,6 +384,7 @@ aapanel-mcp/
         ├── databases.py        # Database tools (12)
         ├── ftp.py              # FTP tools (5)
         ├── files.py            # File tools (15)
+        ├── transfer.py         # Local-disk transfer tools (2)
         ├── firewall.py         # Firewall tools (8)
         ├── crontab.py          # Crontab tools (7)
         ├── ssl.py              # SSL tools (8)

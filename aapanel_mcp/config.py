@@ -21,10 +21,28 @@ class ServerConfig:
 
 
 @dataclass
+class TransferConfig:
+    """Settings for local-disk <-> panel file transfers (file_upload_local etc.)."""
+    max_size_mb: int = 200
+    chunk_mb: int = 2
+    # Empty list = any local path on the MCP host is allowed.
+    allowed_local_roots: list[str] = field(default_factory=list)
+
+    @property
+    def max_size_bytes(self) -> int:
+        return int(self.max_size_mb) * 1024 * 1024
+
+    @property
+    def chunk_bytes(self) -> int:
+        return max(64 * 1024, int(float(self.chunk_mb) * 1024 * 1024))
+
+
+@dataclass
 class MCPConfig:
     """Global MCP configuration."""
     servers: dict[str, ServerConfig] = field(default_factory=dict)
     default_server: str = "default"
+    transfer: TransferConfig = field(default_factory=TransferConfig)
 
     def get_server(self, name: Optional[str] = None) -> ServerConfig:
         """Get server config by name, or the default server."""
@@ -80,6 +98,13 @@ def load_config(config_path: Optional[str] = None) -> MCPConfig:
             timeout=server_data.get("timeout", 30),
         )
         config.servers[server.name] = server
+
+    upload_cfg = raw.get("upload") or {}
+    config.transfer = TransferConfig(
+        max_size_mb=upload_cfg.get("max_size_mb", 200),
+        chunk_mb=upload_cfg.get("chunk_mb", 2),
+        allowed_local_roots=list(upload_cfg.get("allowed_local_roots") or []),
+    )
 
     global_cfg = raw.get("global", {})
     config.default_server = global_cfg.get("default_server", "default")

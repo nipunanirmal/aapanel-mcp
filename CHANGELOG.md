@@ -3,11 +3,20 @@
 All notable changes to aaPanel MCP Server are documented here.
 Tags follow semantic versioning (`vMAJOR.MINOR.PATCH`).
 
-## Unreleased
+## v1.4.0 — 2026-12-17
 
 ### Added
 
+- **`file_upload_local`** (`tools/transfer.py`): uploads a file from the MCP host's disk to the server with no base64 in the tool call. It sends resumable chunks (default 2 MB) through aaPanel's `/files?action=upload`, retries a failed chunk from the offset the panel reports, then verifies size and md5. Overwriting a non-empty remote file needs `confirmed=true`. Tested live with 1 KB, 5 MB and 12 MB files.
+- **`file_download_to_local`**: streams a remote file of any type to local disk via `/download`. It writes to a `.part` file, verifies md5, then renames atomically. Overwriting a non-empty local file needs `confirmed=true`.
+- **`upload:` config section** (`max_size_mb`, `chunk_mb`, `allowed_local_roots`).
+- **`aaPanelClient.upload_chunk()` / `download_to_stream()`**.
+- **Offline test suite** `tests/test_transfer.py` (fake panel that reproduces aaPanel's resume semantics) and the live check `tests/live_transfer_check.py`.
 - **Agent skill package** (`skills/aapanel/SKILL.md`) — SKILL.md skill teaching agents when and how to drive the MCP server (setup, tool conventions, safety guard, operational runbooks for deployment/diagnostics/hardening), with 512px logo (`logo.png`) and multi-size icon (`aapanel-mcp.ico`). Listed free on the [Agensi skill marketplace](https://www.agensi.io/skills/aapanel). README gained an "Agent Skill" section with the marketplace cross-link; docs corrected 19 → 20 modules (terminal module was missing from counts and structure tree)
+
+### Fixed
+
+- **`file_upload` was broken on aaPanel v8.0.7.** The panel rejects multipart requests at API-token auth and returns a fake nginx 404 (the old code also used the form field `file`, but `UploadFile` expects `zunfile`). It now uses the same chunked `b64_data` path as `file_upload_local`, gains `confirmed` for overwrites, and verifies md5.
 
 ---
 

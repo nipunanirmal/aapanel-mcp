@@ -12,3 +12,9 @@ servers:
 global:
   # Default server name to use when no server is specified
   default_server: "default"
+
+# Local-disk <-> server transfers (file_upload_local / file_download_to_local)
+upload:
+  max_size_mb: 200
+  chunk_mb: 2
+  allowed_local_roots: []   # empty = any path on the MCP host; e.g. ["C:\\Users\\me\\Deploy"]

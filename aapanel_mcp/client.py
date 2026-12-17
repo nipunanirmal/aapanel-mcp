@@ -201,6 +201,80 @@ class aaPanelClient:
                 "error_type": type(e).__name__,
             }
 
+    # Generous timeouts for bulk transfer requests (a 2 MB chunk is ~2.7 MB on the wire).
+    TRANSFER_TIMEOUT = httpx.Timeout(connect=10.0, read=180.0, write=180.0, pool=10.0)
+
+    def upload_chunk(
+        self,
+        remote_dir: str,
+        filename: str,
+        total_size: int,
+        offset: int,
+        chunk: bytes,
+    ) -> int | dict:
+        """Append one chunk to a remote file via aaPanel's resumable `upload` action.
+
+        Uses the urlencoded `b64_data` variant: aaPanel v8 rejects multipart
+        bodies at API-token auth, but accepts the same action as a form POST.
+
+        Returns:
+            int  — the server's current byte offset; send the next chunk from there.
+                   If it differs from `offset + len(chunk)`, the server already had
+                   a partial temp file and the caller should resume from this value.
+            dict — terminal response: {"status": True, ...} when the file is complete,
+                   or an error dict.
+        Raises:
+            httpx.TransportError on network failure (caller decides whether to retry).
+        """
+        params = sign_request(self.config.token, {
+            "f_name": filename,
+            "f_path": remote_dir,
+            "f_size": total_size,
+            "f_start": offset,
+            "b64_data": base64.b64encode(chunk).decode("ascii"),
+        })
+        response = self._client.post(
+            "/files?action=upload",
+            data=params,
+            timeout=self.TRANSFER_TIMEOUT,
+        )
+        if response.status_code == 404:
+            return {"status": False, "msg": "HTTP 404 from /files?action=upload (aaPanel rejected the request — check API token / IP whitelist)"}
+        response.raise_for_status()
+        data = response.json()
+        if isinstance(data, bool):
+            return {"status": data, "msg": str(data)}
+        return data
+
+    def download_to_stream(self, remote_path: str, out, on_chunk=None) -> dict:
+        """Stream a remote file into the writable binary file object `out`.
+
+        Uses aaPanel's GET /download endpoint, which returns raw bytes for a file,
+        or a JSON error body (content-type application/json) on failure.
+
+        Returns {"status": True, "bytes": n} or an error dict.
+        """
+        params = sign_request(self.config.token, {"filename": remote_path})
+        try:
+            with self._client.stream(
+                "GET", "/download", params=params, timeout=self.TRANSFER_TIMEOUT,
+            ) as response:
+                if response.status_code != 200:
+                    return {"status": False, "msg": f"HTTP {response.status_code} from /download"}
+                ctype = response.headers.get("content-type", "")
+                if ctype.startswith("application/json") or ctype.startswith("text/html"):
+                    body = response.read()[:500].decode("utf-8", "replace")
+                    return {"status": False, "msg": f"Panel refused download: {body}"}
+                written = 0
+                for block in response.iter_bytes(1024 * 1024):
+                    out.write(block)
+                    written += len(block)
+                    if on_chunk:
+                        on_chunk(block)
+                return {"status": True, "bytes": written}
+        except httpx.HTTPError as e:
+            return {"status": False, "msg": f"Download failed: {e}", "error_type": type(e).__name__}
+
     def install_plugin_from_release(
         self,
         plugin_name: str,
@@ -274,6 +348,8 @@ class aaPanelClientManager:
     def __init__(self):
         self.clients: dict[str, aaPanelClient] = {}
         self.default_server: str = ""
+        from .config import TransferConfig
+        self.transfer = TransferConfig()
 
     def init_from_config(self, config) -> None:
         """Initialize clients from MCPConfig."""
@@ -283,6 +359,7 @@ class aaPanelClientManager:
             raise TypeError("Expected MCPConfig instance")
 
         self.default_server = config.default_server
+        self.transfer = config.transfer
         for name, server_cfg in config.servers.items():
             self.clients[name] = aaPanelClient(server_cfg)
 
